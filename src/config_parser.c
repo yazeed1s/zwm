@@ -115,6 +115,25 @@ static key_mapper_t _kmapper_[] = {
     DEFINE_MAPPING("super",     SUPER), DEFINE_MAPPING("alt",        ALT ),
     DEFINE_MAPPING("ctrl",      CTRL ), DEFINE_MAPPING("shift",     SHIFT),
     DEFINE_MAPPING("sup+sh", SUPER | SHIFT),
+    
+    DEFINE_MAPPING("grave",        0x0060), DEFINE_MAPPING("minus",        0x002d),
+    DEFINE_MAPPING("equal",        0x003d), DEFINE_MAPPING("bracketleft",  0x005b),
+    DEFINE_MAPPING("bracketright", 0x005d), DEFINE_MAPPING("backslash",    0x005c),
+    DEFINE_MAPPING("semicolon",    0x003b), DEFINE_MAPPING("apostrophe",   0x0027),
+    DEFINE_MAPPING("comma",        0x002c), DEFINE_MAPPING("period",       0x002e),
+    DEFINE_MAPPING("slash",        0x002f),
+
+    DEFINE_MAPPING("tab",       0xff09), DEFINE_MAPPING("escape",    0xff1b),
+    DEFINE_MAPPING("backspace", 0xff08), DEFINE_MAPPING("delete",    0xffff),
+    DEFINE_MAPPING("home",      0xff50), DEFINE_MAPPING("end",       0xff57),
+    DEFINE_MAPPING("page_up",   0xff55), DEFINE_MAPPING("page_down", 0xff56),
+
+    DEFINE_MAPPING("f1",  0xffbe), DEFINE_MAPPING("f2",  0xffbf),
+    DEFINE_MAPPING("f3",  0xffc0), DEFINE_MAPPING("f4",  0xffc1),
+    DEFINE_MAPPING("f5",  0xffc2), DEFINE_MAPPING("f6",  0xffc3),
+    DEFINE_MAPPING("f7",  0xffc4), DEFINE_MAPPING("f8",  0xffc5),
+    DEFINE_MAPPING("f9",  0xffc6), DEFINE_MAPPING("f10", 0xffc7),
+    DEFINE_MAPPING("f11", 0xffc8), DEFINE_MAPPING("f12", 0xffc9),
 };
 /* clang-format on */
 
