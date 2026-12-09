@@ -40,6 +40,7 @@
 #include "helper.h"
 #include "layout.h"
 #include "monitor.h"
+#include "spawn.h"
 #include "stacking.h"
 #include "state.h"
 #include "tree.h"
@@ -767,33 +768,12 @@ traverse_stack_wrapper(arg_t *arg)
 int
 exec_process(arg_t *arg)
 {
-	pid_t pid = fork();
-
-	if (pid < 0) {
-		perror("Fork failed");
-		exit(EXIT_FAILURE);
-	} else if (pid == 0) {
-		if (arg->argc == 1) {
-			char *p		 = (char *)arg->cmd[0];
-			char *args[] = {p, NULL};
-			execvp(p, args);
-			perror("execvp failed");
-			exit(EXIT_FAILURE);
-		} else {
-			const char *args[arg->argc + 1];
-			for (int i = 0; i < arg->argc; i++) {
-				args[i] = arg->cmd[i];
-#ifdef _DEBUG__
-				_LOG_(DEBUG, "args areee %s", args[i]);
-#endif
-			}
-			args[arg->argc] = NULL;
-			execvp(args[0], (char *const *)args);
-			perror("execvp failed");
-			exit(EXIT_FAILURE);
-		}
+	char *args[arg->argc + 1];
+	for (int i = 0; i < arg->argc; i++) {
+		args[i] = arg->cmd[i];
 	}
-	return 0;
+	args[arg->argc] = NULL;
+	return spawn(args);
 }
 
 int

@@ -28,6 +28,7 @@
 #include "config_parser.h"
 #include "actions.h"
 #include "helper.h"
+#include "spawn.h"
 #include "state.h"
 #include "type.h"
 #include <ctype.h>
@@ -857,38 +858,25 @@ handle_exec_cmd(char *cmd)
 	_LOG_(DEBUG, "exec command = (%s)", cmd);
 #endif
 
-	pid_t pid = fork();
-
-	if (pid == 0) {
-		if (strchr(cmd, ',')) {
-			trim(cmd, SQUARE_BRACKET);
-			int	   count = 0;
-			char **s	 = split_string(cmd, ',', &count);
-			if (s == NULL)
-				_exit(EXIT_FAILURE);
-			const char *args[count + 1];
-			for (int i = 0; i < count; ++i) {
-				trim(s[i], WHITE_SPACE);
-				trim(s[i], QUOTATION);
-				args[i] = s[i];
+	if (strchr(cmd, ',')) {
+		trim(cmd, SQUARE_BRACKET);
+		int	   count = 0;
+		char **s	 = split_string(cmd, ',', &count);
+		if (s == NULL)
+			return;
+		for (int i = 0; i < count; ++i) {
+			trim(s[i], WHITE_SPACE);
+			trim(s[i], QUOTATION);
 #ifdef _DEBUG__
-				_LOG_(INFO, "arg exec = %s", s[i]);
+			_LOG_(INFO, "arg exec = %s", s[i]);
 #endif
-			}
-			args[count] = NULL;
-			execvp(args[0], (char *const *)args);
-			free_tokens(s, count);
-			_LOG_(ERROR, "execvp failed");
-			_exit(EXIT_FAILURE);
-		} else {
-			trim(cmd, QUOTATION);
-			execlp(cmd, cmd, (char *)NULL);
-			_LOG_(ERROR, "execlp failed");
-			_exit(EXIT_FAILURE);
 		}
-	} else if (pid < 0) {
-		_LOG_(ERROR, "fork failed");
-		_exit(EXIT_FAILURE);
+		/* split_string ends the array with NULL */
+		spawn(s);
+		free_tokens(s, count);
+	} else {
+		trim(cmd, QUOTATION);
+		spawn((char *[]){cmd, NULL});
 	}
 }
 
