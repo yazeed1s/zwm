@@ -54,6 +54,8 @@
 #include <stdarg.h>
 #include <time.h>
 #include <xcb/xinerama.h>
+#include <errno.h>
+#include <sys/wait.h>
 
 /* macros */
 
@@ -144,6 +146,8 @@
 #define FOCUS_FOLLOW_POINTER true		   /* default focus follows mouse */
 #define FOCUS_FOLLOW_SPAWN	 false		   /* default focus follows spawn */
 #define RESTORE_LAST_FOCUS	 false		   /* default restore last window */
+#define SMART_GAPS			 false		   /* default smart gaps */
+#define SMART_BORDERS		 false		   /* default smart borders */
 
 /* enums and types */
 
@@ -508,7 +512,7 @@ typedef struct {
 
 /* key mapping structure */
 typedef struct {
-	char		 key[10]; /* key representation */
+	char		 key[16]; /* key representation */
 	xcb_keysym_t keysym;  /* key symbol */
 } key_mapper_t;
 
@@ -524,6 +528,8 @@ typedef struct {
 	bool	 restore_last_focus;
 	/* restore previously focused window when switching
 								desktops (if layout != STACK) */
+	bool	 smart_gaps;		   /* no gaps in monocle/stack */
+	bool	 smart_borders;		   /* no borders in monocle/stack */
 } config_t;
 
 /* drag state helps tracks active drag session */
@@ -637,6 +643,7 @@ static bool supports_protocol(xcb_window_t win, xcb_atom_t atom, xcb_conn_t *con
 static bool client_exist_in_desktops(xcb_window_t win);
 static void find_window_in_desktops(desktop_t **curr_desktop, node_t **curr_node, xcb_window_t win, bool *found);
 static node_t *find_node_global(xcb_window_t win);
+static uint16_t window_border_width(xcb_window_t win);
 static int find_desktop_by_window(xcb_window_t win);
 static int handle_first_window(client_t *client, desktop_t *d);
 static int handle_subsequent_window(client_t *client, desktop_t *d);
@@ -744,6 +751,8 @@ static bool remove_node(queue_t *q, node_t *n);
 static bool is_queue_empty(queue_t *q);
 static size_t get_queue_size(queue_t *q);
 static void free_queue(queue_t *q);
+static void init_child_reaping(void);
+static int spawn(char *const argv[]);
 static uint64_t stack_key(const client_t *c);
 static uint32_t get_next_mru_seq(monitor_t *monitor);
 static void restack(void);
@@ -778,6 +787,8 @@ static int hide_windows(node_t *tree);
 static int show_windows(node_t *tree);
 static int swap_node(node_t *root);
 static int render_tree_nomap(node_t *node);
+static bool is_single_window_layout(layout_t l);
+static rectangle_t single_window_rect(monitor_t *m);
 static void calculate_base_rect(rectangle_t *r, monitor_t *m);
 static void arrange_tree(node_t *tree, layout_t l);
 static void apply_layout(desktop_t *d, layout_t t);
@@ -790,6 +801,7 @@ static void apply_master_layout(node_t *parent);
 static void apply_stack_layout(node_t *root);
 static void apply_grid_layout(node_t *root);
 static void grid_layout(node_t *root);
+static void apply_monocle_layout(node_t *root, rectangle_t full);
 static void monocle_layout(node_t *root);
 static void three_col_layout(node_t *root);
 static void deck_layout(node_t *root);
@@ -818,6 +830,8 @@ static xcb_window_t get_window_under_cursor(xcb_conn_t *conn, xcb_window_t win);
 static void grab_pointer(xcb_window_t win, bool wants_events);
 static void ungrab_pointer(void);
 static uint64_t get_time_millis(void);
+static bool is_single_window_layout(layout_t l);
+static rectangle_t single_window_rect(monitor_t *m);
 static void calculate_base_rect(rectangle_t *r, monitor_t *m);
 static void arrange_tree(node_t *tree, layout_t l);
 static void apply_layout(desktop_t *d, layout_t t);
@@ -830,6 +844,7 @@ static void apply_master_layout(node_t *parent);
 static void apply_stack_layout(node_t *root);
 static void apply_grid_layout(node_t *root);
 static void grid_layout(node_t *root);
+static void apply_monocle_layout(node_t *root, rectangle_t full);
 static void monocle_layout(node_t *root);
 static void three_col_layout(node_t *root);
 static void deck_layout(node_t *root);
@@ -841,6 +856,7 @@ static leaf_visibility_t _leaf_visibility_(desktop_t *d, node_t *leaf);
 static void _focus_node_(desktop_t *d, node_t *n);
 static int _focus_input_(desktop_t *d, node_t *n);
 static node_t *_pick_focus_(desktop_t *d);
+static void _prepare_leaf_(desktop_t *d, node_t *leaf);
 static int _render_view_(desktop_t *d);
 static void _flush_view_(desktop_t *d);
 static int show_window(xcb_window_t win, bool update_hidden_state);
@@ -1015,6 +1031,25 @@ static key_mapper_t _kmapper_[] = {
     DEFINE_MAPPING("super",     SUPER), DEFINE_MAPPING("alt",        ALT ),
     DEFINE_MAPPING("ctrl",      CTRL ), DEFINE_MAPPING("shift",     SHIFT),
     DEFINE_MAPPING("sup+sh", SUPER | SHIFT),
+    
+    DEFINE_MAPPING("grave",        0x0060), DEFINE_MAPPING("minus",        0x002d),
+    DEFINE_MAPPING("equal",        0x003d), DEFINE_MAPPING("bracketleft",  0x005b),
+    DEFINE_MAPPING("bracketright", 0x005d), DEFINE_MAPPING("backslash",    0x005c),
+    DEFINE_MAPPING("semicolon",    0x003b), DEFINE_MAPPING("apostrophe",   0x0027),
+    DEFINE_MAPPING("comma",        0x002c), DEFINE_MAPPING("period",       0x002e),
+    DEFINE_MAPPING("slash",        0x002f),
+
+    DEFINE_MAPPING("tab",       0xff09), DEFINE_MAPPING("escape",    0xff1b),
+    DEFINE_MAPPING("backspace", 0xff08), DEFINE_MAPPING("delete",    0xffff),
+    DEFINE_MAPPING("home",      0xff50), DEFINE_MAPPING("end",       0xff57),
+    DEFINE_MAPPING("page_up",   0xff55), DEFINE_MAPPING("page_down", 0xff56),
+
+    DEFINE_MAPPING("f1",  0xffbe), DEFINE_MAPPING("f2",  0xffbf),
+    DEFINE_MAPPING("f3",  0xffc0), DEFINE_MAPPING("f4",  0xffc1),
+    DEFINE_MAPPING("f5",  0xffc2), DEFINE_MAPPING("f6",  0xffc3),
+    DEFINE_MAPPING("f7",  0xffc4), DEFINE_MAPPING("f8",  0xffc5),
+    DEFINE_MAPPING("f9",  0xffc6), DEFINE_MAPPING("f10", 0xffc7),
+    DEFINE_MAPPING("f11", 0xffc8), DEFINE_MAPPING("f12", 0xffc9),
 };
 static const event_handler_entry_t _handlers_[] = {
 	/* client asked to map a top-level window; WM decides how to show it */
@@ -1384,7 +1419,8 @@ set_fullscreen(node_t *n, bool flag)
 
 	r				 = n->rectangle;
 	n->client->state = TILED;
-	if (apply_window_geometry(n->client->window, r, conf.border_width) != 0) {
+	const uint16_t bw = window_border_width(n->client->window);
+	if (apply_window_geometry(n->client->window, r, bw) != 0) {
 		return -1;
 	}
 	remove_property(wm->connection,
@@ -1395,7 +1431,7 @@ set_fullscreen(node_t *n, bool flag)
 	if (change_border_attr(wm->connection,
 						   n->client->window,
 						   conf.normal_border_color,
-						   conf.border_width,
+						   bw,
 						   true) != 0) {
 		return -1;
 	}
@@ -1462,6 +1498,8 @@ reload_config_wrapper(arg_t *arg)
 	uint32_t prev_active_border_color = conf.active_border_color;
 	uint32_t prev_normal_border_color = conf.normal_border_color;
 	int		 prev_virtual_desktops	  = conf.virtual_desktops;
+	bool	 prev_smart_gaps		  = conf.smart_gaps;
+	bool	 prev_smart_borders		  = conf.smart_borders;
 	/* clear the config data structures */
 	memset(&conf, 0, sizeof(config_t));
 
@@ -1481,6 +1519,8 @@ reload_config_wrapper(arg_t *arg)
 		conf.focus_follow_spawn	  = FOCUS_FOLLOW_SPAWN;
 		conf.virtual_desktops	  = NUMBER_OF_DESKTOPS;
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
+		conf.smart_gaps			  = SMART_GAPS;
+		conf.smart_borders		  = SMART_BORDERS;
 		if (0 != grab_keys(wm->connection, wm->root_window)) {
 			_LOG_(ERROR, "cannot grab keys after reload");
 			return -1;
@@ -1492,7 +1532,9 @@ reload_config_wrapper(arg_t *arg)
 		(prev_normal_border_color != conf.normal_border_color) ||
 		(prev_active_border_color != conf.active_border_color);
 	bool layout_changed	 = (conf.window_gap != prev_window_gap) ||
-						   (conf.border_width != prev_border_width);
+						   (conf.border_width != prev_border_width) ||
+						   (conf.smart_gaps != prev_smart_gaps) ||
+						   (conf.smart_borders != prev_smart_borders);
 	bool desktop_changed = (prev_virtual_desktops != conf.virtual_desktops);
 
 	if (color_changed) {
@@ -1802,33 +1844,12 @@ traverse_stack_wrapper(arg_t *arg)
 static int
 exec_process(arg_t *arg)
 {
-	pid_t pid = fork();
-
-	if (pid < 0) {
-		perror("Fork failed");
-		exit(EXIT_FAILURE);
-	} else if (pid == 0) {
-		if (arg->argc == 1) {
-			char *p		 = (char *)arg->cmd[0];
-			char *args[] = {p, NULL};
-			execvp(p, args);
-			perror("execvp failed");
-			exit(EXIT_FAILURE);
-		} else {
-			const char *args[arg->argc + 1];
-			for (int i = 0; i < arg->argc; i++) {
-				args[i] = arg->cmd[i];
-#ifdef _DEBUG__
-				_LOG_(DEBUG, "args areee %s", args[i]);
-#endif
-			}
-			args[arg->argc] = NULL;
-			execvp(args[0], (char *const *)args);
-			perror("execvp failed");
-			exit(EXIT_FAILURE);
-		}
+	char *args[arg->argc + 1];
+	for (int i = 0; i < arg->argc; i++) {
+		args[i] = arg->cmd[i];
 	}
-	return 0;
+	args[arg->argc] = NULL;
+	return spawn(args);
 }
 
 static int
@@ -1848,6 +1869,11 @@ transfer_node_wrapper(arg_t *arg)
 	if (w == wm->root_window)
 		return 0;
 	const int i = arg->idx;
+
+	if (i >= curr_monitor->n_of_desktops) {
+		_LOG_(ERROR, "cannot transfer node, desktop %d does not exist", i + 1);
+		return 0;
+	}
 
 	if (curr_monitor->desk->id == i) {
 		_LOG_(INFO, "switch node to curr desktop... abort");
@@ -1904,7 +1930,7 @@ transfer_node_wrapper(arg_t *arg)
 static int
 switch_desktop_wrapper(arg_t *arg)
 {
-	if (arg->idx > conf.virtual_desktops) {
+	if (arg->idx >= curr_monitor->n_of_desktops) {
 		return 0;
 	}
 	if (switch_desktop(arg->idx) != 0) {
@@ -2335,12 +2361,18 @@ grab_keys(xcb_conn_t *conn, xcb_window_t win)
 	if (key_head) {
 		conf_key_t *current = key_head;
 		while (current) {
+			/* one bad binding must not disable the ones after it */
 			if (resolve_keycode(current->keysym, &current->keycode) != 0) {
-				return -1;
-			}
-			if (grab_key_variants(
-					win, (uint16_t)current->mod, current->keycode) != 0) {
-				return -1;
+				_LOG_(ERROR,
+					  "no key on this layout for keysym 0x%x, skipping",
+					  current->keysym);
+				current->keycode = XCB_NO_SYMBOL;
+			} else if (grab_key_variants(win,
+										 (uint16_t)current->mod,
+										 current->keycode) != 0) {
+				_LOG_(ERROR,
+					  "could not grab keysym 0x%x, skipping",
+					  current->keysym);
 			}
 			current = current->next;
 		}
@@ -2830,6 +2862,29 @@ find_node_global(xcb_window_t win)
 	return NULL;
 }
 
+/* border width a managed window should have right now.
+ * tiled windows lose theirs in monocle/stack when smart_borders is on */
+static uint16_t
+window_border_width(xcb_window_t win)
+{
+	if (!conf.smart_borders)
+		return conf.border_width;
+
+	for (monitor_t *m = head_monitor; m; m = m->next) {
+		for (int i = 0; i < m->n_of_desktops; i++) {
+			desktop_t *d = m->desktops[i];
+			if (!d || !d->tree)
+				continue;
+			node_t *n = find_node_by_window_id(d->tree, win);
+			if (n && n->client)
+				return (IS_TILED(n->client) && is_single_window_layout(d->layout))
+						   ? 0
+						   : conf.border_width;
+		}
+	}
+	return conf.border_width;
+}
+
 static bool
 should_manage(xcb_window_t win, xcb_conn_t *conn)
 {
@@ -2944,7 +2999,8 @@ handle_first_window(client_t *client, desktop_t *d)
 	/*d->node = d->tree;*/
 	ewmh_update_client_list();
 	client->mru_seq = get_next_mru_seq(curr_monitor);
-	int ret			= tile(d->tree);
+	_prepare_leaf_(d, d->tree);
+	int ret = tile(d->tree);
 	restack();
 	return ret;
 }
@@ -4024,6 +4080,13 @@ parse_mod_key(char *mod)
 	return mask;
 }
 
+static bool
+is_modifier(const char *name)
+{
+	return strcmp(name, "super") == 0 || strcmp(name, "alt") == 0 ||
+		   strcmp(name, "ctrl") == 0 || strcmp(name, "shift") == 0;
+}
+
 static uint32_t
 parse_keysym(char *keysym)
 {
@@ -4159,16 +4222,12 @@ set_key_args(conf_key_t *key, char *func, char *arg)
 		} else if (strcmp(arg, "shrink") == 0) {
 			key->arg->r = SHRINK;
 		}
-	} else if (strcmp(func, "switch_desktop") == 0) {
-		char *_num = key_to_str(key->keysym);
-		int	  idx  = atoi(_num);
-		idx--;
-		key->arg->idx = idx;
-	} else if (strcmp(func, "transfer_node") == 0) {
-		char *_num = key_to_str(key->keysym);
-		int	  idx  = atoi(_num);
-		idx--;
-		key->arg->idx = idx;
+	} else if (strcmp(func, "switch_desktop") == 0 ||
+			   strcmp(func, "transfer_node") == 0) {
+		/* desktops are numbered from 1 in the config. anything out of range
+		 * becomes UINT8_MAX, which the handlers reject */
+		int n = atoi(arg);
+		key->arg->idx = (n >= 1 && n <= UINT8_MAX) ? n - 1 : UINT8_MAX;
 	} else if (strcmp(func, "traverse") == 0) {
 		if (strcmp(arg, "up") == 0) {
 			key->arg->d = UP;
@@ -4207,25 +4266,28 @@ construct_key(char *mod, char *keysym, char *func, conf_key_t *key)
 {
 	bool	 run_func	= false;
 	uint32_t _keysym	= -1;
-	uint32_t _mod		= -1;
+	uint32_t _mod		= 0;
 	int (*ptr)(arg_t *) = NULL;
 
-	/* parse mod key */
-	_mod				= parse_mod_key(mod);
-	if ((int)_mod == -1) {
-		_LOG_(ERROR, "failed to parse mod key for %s, func %s", mod, func);
+	/* parse mod key, a binding without one is grabbed with no modifiers */
+	if (mod) {
+		_mod = parse_mod_key(mod);
+		if ((int)_mod == -1) {
+			_LOG_(ERROR, "failed to parse mod key for %s, func %s", mod, func);
+			return -1;
+		}
+	}
+
+	/* modifier names map to masks, not keysyms, they cannot be used as keys */
+	if (is_modifier(keysym)) {
+		_LOG_(ERROR, "modifier %s used as a key, func %s", keysym, func);
 		return -1;
 	}
 
-	/* parse keysym if not null */
-	if (keysym) {
-		_keysym = parse_keysym(keysym);
-		if ((int)_keysym == -1) {
-			_LOG_(ERROR, "failed to parse keysym for %s", keysym);
-			return -1;
-		}
-	} else {
-		_LOG_(INFO, "keysym is null, func must be switch or transfer %s", func);
+	_keysym = parse_keysym(keysym);
+	if ((int)_keysym == -1) {
+		_LOG_(ERROR, "failed to parse keysym for %s", keysym);
+		return -1;
 	}
 
 	if (strncmp(func, "run", 3) == 0) {
@@ -4309,51 +4371,28 @@ construct_key(char *mod, char *keysym, char *func, conf_key_t *key)
 static int
 parse_keybinding(char *str, conf_key_t *key)
 {
-	if (strstr(str, "->") == NULL) {
+	char *arrow = strstr(str, "->");
+	if (arrow == NULL) {
 		_LOG_(ERROR, "invalide key format %s ", str);
 		return -1;
 	}
 
-	char plus		   = '+';
-	bool keysym_exists = false;
-	int	 i			   = 0;
-	while (str[i] != '\0') {
-		if (str[i] == plus) {
-			keysym_exists = !keysym_exists;
-			break;
-		}
-		i++;
-	}
-
+	/* cut the line at the arrow first, so nothing in the function part (e.g. a
+	 * '+' inside a command) is mistaken for part of the key */
+	*arrow		 = '\0';
+	char *func	 = arrow + 2;
 	char *mod	 = NULL;
-	char *keysym = NULL;
-	char *func	 = NULL;
-
-	if (keysym_exists) {
-		char *plus_token = strtok(str, "+");
-		mod				 = plus_token ? plus_token : NULL;
-		plus_token		 = strtok(NULL, "->");
-		keysym			 = plus_token ? plus_token : NULL;
-		func			 = strtok(NULL, "");
-		if (mod)
-			trim(mod, WHITE_SPACE);
-		if (keysym)
-			trim(keysym, WHITE_SPACE);
-		if (func) {
-			func++;
-			trim(func, WHITE_SPACE);
-		}
-	} else {
-		char *arrow_token = strtok(str, "->");
-		mod				  = arrow_token ? arrow_token : NULL;
-		func			  = strtok(NULL, "");
-		if (mod)
-			trim(mod, WHITE_SPACE);
-		if (func) {
-			func++;
-			trim(func, WHITE_SPACE);
-		}
+	char *keysym = str;
+	char *plus	 = strchr(str, '+');
+	if (plus) {
+		*plus  = '\0';
+		mod	   = str;
+		keysym = plus + 1;
+		trim(mod, WHITE_SPACE);
 	}
+	trim(keysym, WHITE_SPACE);
+	trim(func, WHITE_SPACE);
+
 	return construct_key(mod, keysym, func, key);
 }
 
@@ -4428,38 +4467,25 @@ handle_exec_cmd(char *cmd)
 	_LOG_(DEBUG, "exec command = (%s)", cmd);
 #endif
 
-	pid_t pid = fork();
-
-	if (pid == 0) {
-		if (strchr(cmd, ',')) {
-			trim(cmd, SQUARE_BRACKET);
-			int	   count = 0;
-			char **s	 = split_string(cmd, ',', &count);
-			if (s == NULL)
-				_exit(EXIT_FAILURE);
-			const char *args[count + 1];
-			for (int i = 0; i < count; ++i) {
-				trim(s[i], WHITE_SPACE);
-				trim(s[i], QUOTATION);
-				args[i] = s[i];
+	if (strchr(cmd, ',')) {
+		trim(cmd, SQUARE_BRACKET);
+		int	   count = 0;
+		char **s	 = split_string(cmd, ',', &count);
+		if (s == NULL)
+			return;
+		for (int i = 0; i < count; ++i) {
+			trim(s[i], WHITE_SPACE);
+			trim(s[i], QUOTATION);
 #ifdef _DEBUG__
-				_LOG_(INFO, "arg exec = %s", s[i]);
+			_LOG_(INFO, "arg exec = %s", s[i]);
 #endif
-			}
-			args[count] = NULL;
-			execvp(args[0], (char *const *)args);
-			free_tokens(s, count);
-			_LOG_(ERROR, "execvp failed");
-			_exit(EXIT_FAILURE);
-		} else {
-			trim(cmd, QUOTATION);
-			execlp(cmd, cmd, (char *)NULL);
-			_LOG_(ERROR, "execlp failed");
-			_exit(EXIT_FAILURE);
 		}
-	} else if (pid < 0) {
-		_LOG_(ERROR, "fork failed");
-		_exit(EXIT_FAILURE);
+		/* split_string ends the array with NULL */
+		spawn(s);
+		free_tokens(s, count);
+	} else {
+		trim(cmd, QUOTATION);
+		spawn((char *[]){cmd, NULL});
 	}
 }
 
@@ -4612,6 +4638,24 @@ parse_config_line(char *key, char *value, config_t *c, bool reload)
 			c->restore_last_focus = false;
 		} else {
 			_LOG_(ERROR, "invalid value for focus_follow_spawn: %s", value);
+			return -1;
+		}
+	} else if (strcmp(key, "smart_gaps") == 0) {
+		if (strcmp(value, "true") == 0) {
+			c->smart_gaps = true;
+		} else if (strcmp(value, "false") == 0) {
+			c->smart_gaps = false;
+		} else {
+			_LOG_(ERROR, "invalid value for smart_gaps: %s", value);
+			return -1;
+		}
+	} else if (strcmp(key, "smart_borders") == 0) {
+		if (strcmp(value, "true") == 0) {
+			c->smart_borders = true;
+		} else if (strcmp(value, "false") == 0) {
+			c->smart_borders = false;
+		} else {
+			_LOG_(ERROR, "invalid value for smart_borders: %s", value);
 			return -1;
 		}
 	} else if (strcmp(key, "rule") == 0) {
@@ -5041,12 +5085,12 @@ switch_desktop(const int nd)
 		  curr_monitor->desk->id,
 		  nd);
 #endif
-	if (nd > conf.virtual_desktops) {
+	if (nd < 0 || nd >= curr_monitor->n_of_desktops) {
 #ifdef _DEBUG__
 		_LOG_(DEBUG,
-			  "[SWITCH_DESKTOP] requested desktop %d > max %d, aborting",
+			  "[SWITCH_DESKTOP] requested desktop %d >= max %d, aborting",
 			  nd,
-			  conf.virtual_desktops);
+			  curr_monitor->n_of_desktops);
 #endif
 		return 0;
 	}
@@ -6268,7 +6312,7 @@ handle_configure_request(const xcb_event_t *event)
 		memset(&evt, 0, sizeof(evt));
 		unsigned int bw		  = (node->client && IS_FULLSCREEN(node->client))
 									? 0
-									: conf.border_width;
+									: window_border_width(win);
 		evt.response_type	  = XCB_CONFIGURE_NOTIFY;
 		evt.event			  = win;
 		evt.window			  = win;
@@ -7229,7 +7273,7 @@ win_focus(xcb_window_t win, bool set_focus)
 	uint32_t input	   = XCB_INPUT_FOCUS_PARENT;
 	uint32_t bcolor =
 		set_focus ? conf.active_border_color : conf.normal_border_color;
-	uint32_t bwidth = conf.border_width;
+	uint32_t bwidth = window_border_width(win);
 
 	/* border updates are ok for hidden windows, real X focus is not tho */
 	if (set_focus) {
@@ -8548,7 +8592,7 @@ apply_monitor_layout_changes(monitor_t *m)
 		layout_t l	  = m->desktops[d]->layout;
 		node_t	*tree = m->desktops[d]->tree;
 
-		if (l == DEFAULT || l == STACK || l == GRID) {
+		if (l == DEFAULT || l == STACK || l == GRID || l == MONOCLE) {
 			tree->rectangle = calculate_monitor_area(m);
 
 			if (l == DEFAULT)
@@ -8557,6 +8601,8 @@ apply_monitor_layout_changes(monitor_t *m)
 				apply_stack_layout(tree);
 			else if (l == GRID)
 				apply_grid_layout(tree);
+			else if (l == MONOCLE)
+				apply_monocle_layout(tree, tree->rectangle);
 
 		} else if (l == MASTER) {
 			node_t *mn = find_master_node(tree);
@@ -9244,6 +9290,63 @@ free_queue(queue_t *q)
 	free(q);
 }
 
+/* ./src/spawn.c */
+
+
+
+static void
+reap_children(int sig)
+{
+	(void)sig;
+	/* waitpid changes errno, do not leak that into the interrupted code */
+	const int saved = errno;
+	while (waitpid(-1, NULL, WNOHANG) > 0);
+	errno = saved;
+}
+
+static void
+init_child_reaping(void)
+{
+	struct sigaction sa = {0};
+	sa.sa_handler		= reap_children;
+	sa.sa_flags			= SA_RESTART | SA_NOCLDSTOP;
+	sigaction(SIGCHLD, &sa, NULL);
+
+	/* children that exited before this point, e.g. started by .xinitrc */
+	while (waitpid(-1, NULL, WNOHANG) > 0);
+}
+
+static void
+exec_child(char *const argv[])
+{
+	execvp(argv[0], argv);
+	perror(argv[0]);
+	_exit(EXIT_FAILURE);
+}
+
+static int
+spawn(char *const argv[])
+{
+	if (argv == NULL || argv[0] == NULL) {
+		_LOG_(ERROR, "nothing to run");
+		return -1;
+	}
+
+	pid_t pid = fork();
+	if (pid < 0) {
+		_LOG_(ERROR, "fork failed: %s", strerror(errno));
+		return -1;
+	}
+
+	if (pid == 0) {
+		/* detach from the terminal zwm runs in */
+		setsid();
+		exec_child(argv);
+	}
+
+	return 0;
+}
+
 /* ./src/stacking.c */
 
 
@@ -9846,7 +9949,9 @@ tile(node_t *node)
 	if (apply_window_geometry(
 			node->client->window,
 			r,
-			IS_FULLSCREEN(node->client) ? 0 : conf.border_width) != 0) {
+			IS_FULLSCREEN(node->client)
+				? 0
+				: window_border_width(node->client->window)) != 0) {
 		return -1;
 	}
 
@@ -11628,6 +11733,28 @@ apply_default_layout(node_t *root)
 	}
 }
 
+/* layouts where only one tiled window can be seen at a time */
+static bool
+is_single_window_layout(layout_t l)
+{
+	return l == MONOCLE || l == STACK;
+}
+
+/* area of the visible window in monocle/stack, honours smart gaps/borders */
+static rectangle_t
+single_window_rect(monitor_t *m)
+{
+	rectangle_t	   usable = get_usable_area(m);
+	const uint16_t gap	  = conf.smart_gaps ? 0 : conf.window_gap;
+	const uint16_t bw	  = conf.smart_borders ? 0 : conf.border_width;
+	return (rectangle_t){
+		.x		= (int16_t)(usable.x + gap),
+		.y		= (int16_t)(usable.y + gap),
+		.width	= (uint16_t)(usable.width - 2 * gap - 2 * bw),
+		.height = (uint16_t)(usable.height - 2 * gap - 2 * bw),
+	};
+}
+
 static void
 calculate_base_rect(rectangle_t *r, monitor_t *m)
 {
@@ -12897,6 +13024,25 @@ _leaf_visibility_(desktop_t *d, node_t *leaf)
 	return LEAF_VISIBLE_TILED;
 }
 
+/* set the rectangle and border a leaf should be rendered with.
+ * the border is set here because it depends on the layout, so it has to be
+ * refreshed whenever a window changes layout, desktop or state */
+static void
+_prepare_leaf_(desktop_t *d, node_t *leaf)
+{
+	if ((conf.smart_gaps || conf.smart_borders) && IS_TILED(leaf->client) &&
+		is_single_window_layout(d->layout)) {
+		monitor_t *m	= get_monitor_from_desktop(d);
+		leaf->rectangle = single_window_rect(m ? m : curr_monitor);
+	}
+
+	uint32_t bw = window_border_width(leaf->client->window);
+	configure_window(wm->connection,
+					 leaf->client->window,
+					 XCB_CONFIG_WINDOW_BORDER_WIDTH,
+					 &bw);
+}
+
 /* BFS renderer */
 static int
 _render_tree_view_(desktop_t *d)
@@ -12943,6 +13089,7 @@ _render_tree_view_(desktop_t *d)
 				rc = -1;
 				goto done;
 			}
+			_prepare_leaf_(d, cur);
 			if (tile(cur) != 0) {
 				rc = -1;
 				goto done;
@@ -13150,6 +13297,9 @@ int
 main(int argc, char **argv)
 {
 
+	/* must come first, loading the config runs the exec commands in it */
+	init_child_reaping();
+
 	/* if loading the config file went sideways, we use the default values,
 	 * and default keys */
 	if (load_config(&conf) != 0) {
@@ -13162,6 +13312,8 @@ main(int argc, char **argv)
 		conf.focus_follow_spawn	  = FOCUS_FOLLOW_SPAWN;
 		conf.virtual_desktops	  = NUMBER_OF_DESKTOPS;
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
+		conf.smart_gaps			  = SMART_GAPS;
+		conf.smart_borders		  = SMART_BORDERS;
 	}
 
 	wm = init_wm();

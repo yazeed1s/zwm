@@ -25,7 +25,7 @@ OBJ_FILES = $(SRC_FILES:.c=.o)
 SINGLE_FILE = $(SRC_DIR)/zwm_single.c
 SINGLE_TARGET = zwm_single
 #AMALGAMATE = $(TOOLS_DIR)/merge.pl
-AMALGAMATE = merge.pl
+AMALGAMATE = ./merge.pl
 LICENSE_FILE = LICENSE
 
 PREFIX = /usr
