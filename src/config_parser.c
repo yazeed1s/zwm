@@ -470,6 +470,13 @@ parse_mod_key(char *mod)
 	return mask;
 }
 
+static bool
+is_modifier(const char *name)
+{
+	return strcmp(name, "super") == 0 || strcmp(name, "alt") == 0 ||
+		   strcmp(name, "ctrl") == 0 || strcmp(name, "shift") == 0;
+}
+
 static uint32_t
 parse_keysym(char *keysym)
 {
@@ -605,16 +612,12 @@ set_key_args(conf_key_t *key, char *func, char *arg)
 		} else if (strcmp(arg, "shrink") == 0) {
 			key->arg->r = SHRINK;
 		}
-	} else if (strcmp(func, "switch_desktop") == 0) {
-		char *_num = key_to_str(key->keysym);
-		int	  idx  = atoi(_num);
-		idx--;
-		key->arg->idx = idx;
-	} else if (strcmp(func, "transfer_node") == 0) {
-		char *_num = key_to_str(key->keysym);
-		int	  idx  = atoi(_num);
-		idx--;
-		key->arg->idx = idx;
+	} else if (strcmp(func, "switch_desktop") == 0 ||
+			   strcmp(func, "transfer_node") == 0) {
+		/* desktops are numbered from 1 in the config. anything out of range
+		 * becomes UINT8_MAX, which the handlers reject */
+		int n = atoi(arg);
+		key->arg->idx = (n >= 1 && n <= UINT8_MAX) ? n - 1 : UINT8_MAX;
 	} else if (strcmp(func, "traverse") == 0) {
 		if (strcmp(arg, "up") == 0) {
 			key->arg->d = UP;
@@ -653,25 +656,28 @@ construct_key(char *mod, char *keysym, char *func, conf_key_t *key)
 {
 	bool	 run_func	= false;
 	uint32_t _keysym	= -1;
-	uint32_t _mod		= -1;
+	uint32_t _mod		= 0;
 	int (*ptr)(arg_t *) = NULL;
 
-	/* parse mod key */
-	_mod				= parse_mod_key(mod);
-	if ((int)_mod == -1) {
-		_LOG_(ERROR, "failed to parse mod key for %s, func %s", mod, func);
+	/* parse mod key, a binding without one is grabbed with no modifiers */
+	if (mod) {
+		_mod = parse_mod_key(mod);
+		if ((int)_mod == -1) {
+			_LOG_(ERROR, "failed to parse mod key for %s, func %s", mod, func);
+			return -1;
+		}
+	}
+
+	/* modifier names map to masks, not keysyms, they cannot be used as keys */
+	if (is_modifier(keysym)) {
+		_LOG_(ERROR, "modifier %s used as a key, func %s", keysym, func);
 		return -1;
 	}
 
-	/* parse keysym if not null */
-	if (keysym) {
-		_keysym = parse_keysym(keysym);
-		if ((int)_keysym == -1) {
-			_LOG_(ERROR, "failed to parse keysym for %s", keysym);
-			return -1;
-		}
-	} else {
-		_LOG_(INFO, "keysym is null, func must be switch or transfer %s", func);
+	_keysym = parse_keysym(keysym);
+	if ((int)_keysym == -1) {
+		_LOG_(ERROR, "failed to parse keysym for %s", keysym);
+		return -1;
 	}
 
 	if (strncmp(func, "run", 3) == 0) {
@@ -755,51 +761,28 @@ construct_key(char *mod, char *keysym, char *func, conf_key_t *key)
 static int
 parse_keybinding(char *str, conf_key_t *key)
 {
-	if (strstr(str, "->") == NULL) {
+	char *arrow = strstr(str, "->");
+	if (arrow == NULL) {
 		_LOG_(ERROR, "invalide key format %s ", str);
 		return -1;
 	}
 
-	char plus		   = '+';
-	bool keysym_exists = false;
-	int	 i			   = 0;
-	while (str[i] != '\0') {
-		if (str[i] == plus) {
-			keysym_exists = !keysym_exists;
-			break;
-		}
-		i++;
-	}
-
+	/* cut the line at the arrow first, so nothing in the function part (e.g. a
+	 * '+' inside a command) is mistaken for part of the key */
+	*arrow		 = '\0';
+	char *func	 = arrow + 2;
 	char *mod	 = NULL;
-	char *keysym = NULL;
-	char *func	 = NULL;
-
-	if (keysym_exists) {
-		char *plus_token = strtok(str, "+");
-		mod				 = plus_token ? plus_token : NULL;
-		plus_token		 = strtok(NULL, "->");
-		keysym			 = plus_token ? plus_token : NULL;
-		func			 = strtok(NULL, "");
-		if (mod)
-			trim(mod, WHITE_SPACE);
-		if (keysym)
-			trim(keysym, WHITE_SPACE);
-		if (func) {
-			func++;
-			trim(func, WHITE_SPACE);
-		}
-	} else {
-		char *arrow_token = strtok(str, "->");
-		mod				  = arrow_token ? arrow_token : NULL;
-		func			  = strtok(NULL, "");
-		if (mod)
-			trim(mod, WHITE_SPACE);
-		if (func) {
-			func++;
-			trim(func, WHITE_SPACE);
-		}
+	char *keysym = str;
+	char *plus	 = strchr(str, '+');
+	if (plus) {
+		*plus  = '\0';
+		mod	   = str;
+		keysym = plus + 1;
+		trim(mod, WHITE_SPACE);
 	}
+	trim(keysym, WHITE_SPACE);
+	trim(func, WHITE_SPACE);
+
 	return construct_key(mod, keysym, func, key);
 }
 

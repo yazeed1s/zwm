@@ -315,12 +315,18 @@ grab_keys(xcb_conn_t *conn, xcb_window_t win)
 	if (key_head) {
 		conf_key_t *current = key_head;
 		while (current) {
+			/* one bad binding must not disable the ones after it */
 			if (resolve_keycode(current->keysym, &current->keycode) != 0) {
-				return -1;
-			}
-			if (grab_key_variants(
-					win, (uint16_t)current->mod, current->keycode) != 0) {
-				return -1;
+				_LOG_(ERROR,
+					  "no key on this layout for keysym 0x%x, skipping",
+					  current->keysym);
+				current->keycode = XCB_NO_SYMBOL;
+			} else if (grab_key_variants(win,
+										 (uint16_t)current->mod,
+										 current->keycode) != 0) {
+				_LOG_(ERROR,
+					  "could not grab keysym 0x%x, skipping",
+					  current->keysym);
 			}
 			current = current->next;
 		}
