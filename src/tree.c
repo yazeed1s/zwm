@@ -301,7 +301,9 @@ tile(node_t *node)
 	if (apply_window_geometry(
 			node->client->window,
 			r,
-			IS_FULLSCREEN(node->client) ? 0 : conf.border_width) != 0) {
+			IS_FULLSCREEN(node->client)
+				? 0
+				: window_border_width(node->client->window)) != 0) {
 		return -1;
 	}
 

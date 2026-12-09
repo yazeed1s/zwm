@@ -376,6 +376,28 @@ apply_default_layout(node_t *root)
 	}
 }
 
+/* layouts where only one tiled window can be seen at a time */
+bool
+is_single_window_layout(layout_t l)
+{
+	return l == MONOCLE || l == STACK;
+}
+
+/* area of the visible window in monocle/stack, honours smart gaps/borders */
+rectangle_t
+single_window_rect(monitor_t *m)
+{
+	rectangle_t	   usable = get_usable_area(m);
+	const uint16_t gap	  = conf.smart_gaps ? 0 : conf.window_gap;
+	const uint16_t bw	  = conf.smart_borders ? 0 : conf.border_width;
+	return (rectangle_t){
+		.x		= (int16_t)(usable.x + gap),
+		.y		= (int16_t)(usable.y + gap),
+		.width	= (uint16_t)(usable.width - 2 * gap - 2 * bw),
+		.height = (uint16_t)(usable.height - 2 * gap - 2 * bw),
+	};
+}
+
 void
 calculate_base_rect(rectangle_t *r, monitor_t *m)
 {
@@ -704,7 +726,7 @@ raise_floating(node_t *root)
 }
 #endif
 
-static void
+void
 apply_monocle_layout(node_t *root, rectangle_t full)
 {
 	if (!root)

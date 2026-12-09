@@ -894,7 +894,7 @@ handle_configure_request(const xcb_event_t *event)
 		memset(&evt, 0, sizeof(evt));
 		unsigned int bw		  = (node->client && IS_FULLSCREEN(node->client))
 									? 0
-									: conf.border_width;
+									: window_border_width(win);
 		evt.response_type	  = XCB_CONFIGURE_NOTIFY;
 		evt.event			  = win;
 		evt.window			  = win;

@@ -176,6 +176,8 @@ virtual_desktops = 7
 focus_follow_pointer = true
 focus_follow_spawn = false
 restore_last_focus = false
+smart_gaps = false
+smart_borders = false
 ```
 
 ##### Available Variables:
@@ -188,6 +190,8 @@ restore_last_focus = false
 - **focus_follow_pointer**: If false, the window is focused on click; if true, the window is focused when the cursor enters it.
 - **focus_follow_spawn**: If false, new windows require manual focus (e.g., via click); if true, newly spawned windows will automatically receive focus.
 - **restore_last_focus**: If true, ZWM will restore the previously focused window when switching to a desktop, only if that desktop’s layout is not set to stack.
+- **smart_gaps**: If true, gaps are removed in layouts that show one window at a time (monocle and stack).
+- **smart_borders**: If true, borders are removed in layouts that show one window at a time (monocle and stack). Floating windows keep theirs.
 
 ### Layouts
 
