@@ -37,6 +37,7 @@
 #include "ewmh.h"
 #include "helper.h"
 #include "monitor.h"
+#include "spawn.h"
 #include "state.h"
 #include "type.h"
 #include <signal.h>
@@ -186,6 +187,9 @@ cleanup(int sig)
 int
 main(int argc, char **argv)
 {
+
+	/* must come first, loading the config runs the exec commands in it */
+	init_child_reaping();
 
 	/* if loading the config file went sideways, we use the default values,
 	 * and default keys */
