@@ -34,10 +34,13 @@
 #include "desktop.h"
 #include "focus.h"
 #include "helper.h"
+#include "layout.h"
+#include "monitor.h"
 #include "queue.h"
 #include "stacking.h"
 #include "state.h"
 #include "tree.h"
+#include "xcb_util.h"
 #include <xcb/xcb.h>
 
 leaf_visibility_t
@@ -78,6 +81,25 @@ _leaf_visibility_(desktop_t *d, node_t *leaf)
 	}
 
 	return LEAF_VISIBLE_TILED;
+}
+
+/* set the rectangle and border a leaf should be rendered with.
+ * the border is set here because it depends on the layout, so it has to be
+ * refreshed whenever a window changes layout, desktop or state */
+void
+_prepare_leaf_(desktop_t *d, node_t *leaf)
+{
+	if ((conf.smart_gaps || conf.smart_borders) && IS_TILED(leaf->client) &&
+		is_single_window_layout(d->layout)) {
+		monitor_t *m	= get_monitor_from_desktop(d);
+		leaf->rectangle = single_window_rect(m ? m : curr_monitor);
+	}
+
+	uint32_t bw = window_border_width(leaf->client->window);
+	configure_window(wm->connection,
+					 leaf->client->window,
+					 XCB_CONFIG_WINDOW_BORDER_WIDTH,
+					 &bw);
 }
 
 /* BFS renderer */
@@ -126,6 +148,7 @@ _render_tree_view_(desktop_t *d)
 				rc = -1;
 				goto done;
 			}
+			_prepare_leaf_(d, cur);
 			if (tile(cur) != 0) {
 				rc = -1;
 				goto done;

@@ -1043,6 +1043,24 @@ parse_config_line(char *key, char *value, config_t *c, bool reload)
 			_LOG_(ERROR, "invalid value for focus_follow_spawn: %s", value);
 			return -1;
 		}
+	} else if (strcmp(key, "smart_gaps") == 0) {
+		if (strcmp(value, "true") == 0) {
+			c->smart_gaps = true;
+		} else if (strcmp(value, "false") == 0) {
+			c->smart_gaps = false;
+		} else {
+			_LOG_(ERROR, "invalid value for smart_gaps: %s", value);
+			return -1;
+		}
+	} else if (strcmp(key, "smart_borders") == 0) {
+		if (strcmp(value, "true") == 0) {
+			c->smart_borders = true;
+		} else if (strcmp(value, "false") == 0) {
+			c->smart_borders = false;
+		} else {
+			_LOG_(ERROR, "invalid value for smart_borders: %s", value);
+			return -1;
+		}
 	} else if (strcmp(key, "rule") == 0) {
 		rule_t *rule = init_rule();
 		if (rule == NULL) {

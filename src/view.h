@@ -42,6 +42,7 @@ leaf_visibility_t _leaf_visibility_(desktop_t *d, node_t *leaf);
 void _focus_node_(desktop_t *d, node_t *n);
 int _focus_input_(desktop_t *d, node_t *n);
 node_t *_pick_focus_(desktop_t *d);
+void _prepare_leaf_(desktop_t *d, node_t *leaf);
 int _render_view_(desktop_t *d);
 void _flush_view_(desktop_t *d);
 /* clang-format on */

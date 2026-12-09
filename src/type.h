@@ -89,6 +89,8 @@
 #define FOCUS_FOLLOW_POINTER true		   /* default focus follows mouse */
 #define FOCUS_FOLLOW_SPAWN	 false		   /* default focus follows spawn */
 #define RESTORE_LAST_FOCUS	 false		   /* default restore last window */
+#define SMART_GAPS			 false		   /* default smart gaps */
+#define SMART_BORDERS		 false		   /* default smart borders */
 
 /* type aliases */
 typedef xcb_connection_t	  xcb_conn_t;
@@ -457,6 +459,8 @@ typedef struct {
 	bool	 restore_last_focus;
 	/* restore previously focused window when switching
 								desktops (if layout != STACK) */
+	bool	 smart_gaps;		   /* no gaps in monocle/stack */
+	bool	 smart_borders;		   /* no borders in monocle/stack */
 } config_t;
 
 /* drag state helps tracks active drag session */

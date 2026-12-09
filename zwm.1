@@ -46,6 +46,8 @@ virtual_desktops = 7
 focus_follow_pointer = true
 focus_follow_spawn = false
 restore_last_focus = false
+smart_gaps = false
+smart_borders = false
 .fi
 .TP
 .B border_width
@@ -73,6 +75,14 @@ When true, newly spawned windows automatically receive focus.
 .B restore_last_focus
 When true, ZWM restores the previously focused window when switching desktops
 if the target desktop layout is not stack.
+.TP
+.B smart_gaps
+When true, gaps are removed in layouts that show one window at a time (monocle
+and stack).
+.TP
+.B smart_borders
+When true, borders are removed in layouts that show one window at a time
+(monocle and stack). Floating windows keep theirs.
 .SS Window rules
 Window rules match a window class and set the initial window state and desktop.
 Use

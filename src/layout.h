@@ -31,6 +31,8 @@
 #include "type.h"
 
 /* clang-format off */
+bool is_single_window_layout(layout_t l);
+rectangle_t single_window_rect(monitor_t *m);
 void calculate_base_rect(rectangle_t *r, monitor_t *m);
 void arrange_tree(node_t *tree, layout_t l);
 void apply_layout(desktop_t *d, layout_t t);
@@ -43,6 +45,7 @@ void apply_master_layout(node_t *parent);
 void apply_stack_layout(node_t *root);
 void apply_grid_layout(node_t *root);
 void grid_layout(node_t *root);
+void apply_monocle_layout(node_t *root, rectangle_t full);
 void monocle_layout(node_t *root);
 void three_col_layout(node_t *root);
 void deck_layout(node_t *root);

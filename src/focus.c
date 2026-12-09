@@ -30,6 +30,7 @@
  */
 
 #include "focus.h"
+#include "client.h"
 #include "helper.h"
 #include "mouse.h"
 #include "state.h"
@@ -86,7 +87,7 @@ win_focus(xcb_window_t win, bool set_focus)
 	uint32_t input	   = XCB_INPUT_FOCUS_PARENT;
 	uint32_t bcolor =
 		set_focus ? conf.active_border_color : conf.normal_border_color;
-	uint32_t bwidth = conf.border_width;
+	uint32_t bwidth = window_border_width(win);
 
 	/* border updates are ok for hidden windows, real X focus is not tho */
 	if (set_focus) {

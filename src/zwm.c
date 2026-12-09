@@ -199,6 +199,8 @@ main(int argc, char **argv)
 		conf.focus_follow_spawn	  = FOCUS_FOLLOW_SPAWN;
 		conf.virtual_desktops	  = NUMBER_OF_DESKTOPS;
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
+		conf.smart_gaps			  = SMART_GAPS;
+		conf.smart_borders		  = SMART_BORDERS;
 	}
 
 	wm = init_wm();

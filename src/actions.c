@@ -349,7 +349,8 @@ set_fullscreen(node_t *n, bool flag)
 
 	r				 = n->rectangle;
 	n->client->state = TILED;
-	if (apply_window_geometry(n->client->window, r, conf.border_width) != 0) {
+	const uint16_t bw = window_border_width(n->client->window);
+	if (apply_window_geometry(n->client->window, r, bw) != 0) {
 		return -1;
 	}
 	remove_property(wm->connection,
@@ -360,7 +361,7 @@ set_fullscreen(node_t *n, bool flag)
 	if (change_border_attr(wm->connection,
 						   n->client->window,
 						   conf.normal_border_color,
-						   conf.border_width,
+						   bw,
 						   true) != 0) {
 		return -1;
 	}
@@ -427,6 +428,8 @@ reload_config_wrapper(arg_t *arg)
 	uint32_t prev_active_border_color = conf.active_border_color;
 	uint32_t prev_normal_border_color = conf.normal_border_color;
 	int		 prev_virtual_desktops	  = conf.virtual_desktops;
+	bool	 prev_smart_gaps		  = conf.smart_gaps;
+	bool	 prev_smart_borders		  = conf.smart_borders;
 	/* clear the config data structures */
 	memset(&conf, 0, sizeof(config_t));
 
@@ -446,6 +449,8 @@ reload_config_wrapper(arg_t *arg)
 		conf.focus_follow_spawn	  = FOCUS_FOLLOW_SPAWN;
 		conf.virtual_desktops	  = NUMBER_OF_DESKTOPS;
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
+		conf.smart_gaps			  = SMART_GAPS;
+		conf.smart_borders		  = SMART_BORDERS;
 		if (0 != grab_keys(wm->connection, wm->root_window)) {
 			_LOG_(ERROR, "cannot grab keys after reload");
 			return -1;
@@ -457,7 +462,9 @@ reload_config_wrapper(arg_t *arg)
 		(prev_normal_border_color != conf.normal_border_color) ||
 		(prev_active_border_color != conf.active_border_color);
 	bool layout_changed	 = (conf.window_gap != prev_window_gap) ||
-						   (conf.border_width != prev_border_width);
+						   (conf.border_width != prev_border_width) ||
+						   (conf.smart_gaps != prev_smart_gaps) ||
+						   (conf.smart_borders != prev_smart_borders);
 	bool desktop_changed = (prev_virtual_desktops != conf.virtual_desktops);
 
 	if (color_changed) {

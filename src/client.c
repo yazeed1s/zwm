@@ -488,6 +488,29 @@ find_node_global(xcb_window_t win)
 	return NULL;
 }
 
+/* border width a managed window should have right now.
+ * tiled windows lose theirs in monocle/stack when smart_borders is on */
+uint16_t
+window_border_width(xcb_window_t win)
+{
+	if (!conf.smart_borders)
+		return conf.border_width;
+
+	for (monitor_t *m = head_monitor; m; m = m->next) {
+		for (int i = 0; i < m->n_of_desktops; i++) {
+			desktop_t *d = m->desktops[i];
+			if (!d || !d->tree)
+				continue;
+			node_t *n = find_node_by_window_id(d->tree, win);
+			if (n && n->client)
+				return (IS_TILED(n->client) && is_single_window_layout(d->layout))
+						   ? 0
+						   : conf.border_width;
+		}
+	}
+	return conf.border_width;
+}
+
 bool
 should_manage(xcb_window_t win, xcb_conn_t *conn)
 {
@@ -602,7 +625,8 @@ handle_first_window(client_t *client, desktop_t *d)
 	/*d->node = d->tree;*/
 	ewmh_update_client_list();
 	client->mru_seq = get_next_mru_seq(curr_monitor);
-	int ret			= tile(d->tree);
+	_prepare_leaf_(d, d->tree);
+	int ret = tile(d->tree);
 	restack();
 	return ret;
 }

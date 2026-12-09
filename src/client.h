@@ -45,6 +45,7 @@ bool supports_protocol(xcb_window_t win, xcb_atom_t atom, xcb_conn_t *conn);
 bool client_exist_in_desktops(xcb_window_t win);
 void find_window_in_desktops(desktop_t **curr_desktop, node_t **curr_node, xcb_window_t win, bool *found);
 node_t *find_node_global(xcb_window_t win);
+uint16_t window_border_width(xcb_window_t win);
 int find_desktop_by_window(xcb_window_t win);
 int handle_first_window(client_t *client, desktop_t *d);
 int handle_subsequent_window(client_t *client, desktop_t *d);

@@ -1202,7 +1202,7 @@ apply_monitor_layout_changes(monitor_t *m)
 		layout_t l	  = m->desktops[d]->layout;
 		node_t	*tree = m->desktops[d]->tree;
 
-		if (l == DEFAULT || l == STACK || l == GRID) {
+		if (l == DEFAULT || l == STACK || l == GRID || l == MONOCLE) {
 			tree->rectangle = calculate_monitor_area(m);
 
 			if (l == DEFAULT)
@@ -1211,6 +1211,8 @@ apply_monitor_layout_changes(monitor_t *m)
 				apply_stack_layout(tree);
 			else if (l == GRID)
 				apply_grid_layout(tree);
+			else if (l == MONOCLE)
+				apply_monocle_layout(tree, tree->rectangle);
 
 		} else if (l == MASTER) {
 			node_t *mn = find_master_node(tree);
