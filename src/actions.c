@@ -814,6 +814,11 @@ transfer_node_wrapper(arg_t *arg)
 		return 0;
 	const int i = arg->idx;
 
+	if (i >= curr_monitor->n_of_desktops) {
+		_LOG_(ERROR, "cannot transfer node, desktop %d does not exist", i + 1);
+		return 0;
+	}
+
 	if (curr_monitor->desk->id == i) {
 		_LOG_(INFO, "switch node to curr desktop... abort");
 		return 0;
@@ -869,7 +874,7 @@ transfer_node_wrapper(arg_t *arg)
 int
 switch_desktop_wrapper(arg_t *arg)
 {
-	if (arg->idx > conf.virtual_desktops) {
+	if (arg->idx >= curr_monitor->n_of_desktops) {
 		return 0;
 	}
 	if (switch_desktop(arg->idx) != 0) {

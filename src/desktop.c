@@ -291,12 +291,12 @@ switch_desktop(const int nd)
 		  curr_monitor->desk->id,
 		  nd);
 #endif
-	if (nd > conf.virtual_desktops) {
+	if (nd < 0 || nd >= curr_monitor->n_of_desktops) {
 #ifdef _DEBUG__
 		_LOG_(DEBUG,
-			  "[SWITCH_DESKTOP] requested desktop %d > max %d, aborting",
+			  "[SWITCH_DESKTOP] requested desktop %d >= max %d, aborting",
 			  nd,
-			  conf.virtual_desktops);
+			  curr_monitor->n_of_desktops);
 #endif
 		return 0;
 	}
