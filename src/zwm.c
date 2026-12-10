@@ -205,6 +205,7 @@ main(int argc, char **argv)
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
 		conf.smart_gaps			  = SMART_GAPS;
 		conf.smart_borders		  = SMART_BORDERS;
+		conf.smart_single_window  = SMART_SINGLE_WINDOW;
 	}
 
 	wm = init_wm();

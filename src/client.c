@@ -424,6 +424,10 @@ kill_window(xcb_window_t win)
 			_focus_node_(d, nn);
 			if (!another_desktop)
 				nn->client->mru_seq = get_next_mru_seq(curr_monitor);
+		} else if (focused_win == win) {
+			/* only floating windows are left */
+			set_active_window_name(XCB_NONE);
+			focused_win = XCB_NONE;
 		}
 	}
 
@@ -489,7 +493,7 @@ find_node_global(xcb_window_t win)
 }
 
 /* border width a managed window should have right now.
- * tiled windows lose theirs in monocle/stack when smart_borders is on */
+ * with smart_borders, tiled windows lose theirs when only one is shown */
 uint16_t
 window_border_width(xcb_window_t win)
 {
@@ -503,7 +507,7 @@ window_border_width(xcb_window_t win)
 				continue;
 			node_t *n = find_node_by_window_id(d->tree, win);
 			if (n && n->client)
-				return (IS_TILED(n->client) && is_single_window_layout(d->layout))
+				return (IS_TILED(n->client) && shows_single_window(d))
 						   ? 0
 						   : conf.border_width;
 		}
@@ -625,10 +629,31 @@ handle_first_window(client_t *client, desktop_t *d)
 	/*d->node = d->tree;*/
 	ewmh_update_client_list();
 	client->mru_seq = get_next_mru_seq(curr_monitor);
-	_prepare_leaf_(d, d->tree);
+	_prepare_leaf_(d->tree);
 	int ret = tile(d->tree);
 	restack();
 	return ret;
+}
+
+static node_t *
+first_client_node(node_t *n)
+{
+	if (!n || n->client)
+		return n;
+	node_t *f = first_client_node(n->first_child);
+	return f ? f : first_client_node(n->second_child);
+}
+
+/* node a new tiled window should split. prefer the focused one, then any tiled
+ * one. floating is the last resort, there may be nothing else */
+static node_t *
+pick_split_node(desktop_t *d)
+{
+	node_t *n = get_focused_node(d->tree);
+	if (n && !IS_FLOATING(n->client))
+		return n;
+	n = find_any_leaf(d->tree);
+	return n ? n : first_client_node(d->tree);
 }
 
 int
@@ -647,19 +672,10 @@ handle_subsequent_window(client_t *client, desktop_t *d)
 		return -1;
 	}
 
-	n = get_focused_node(d->tree);
-
-	if (n == NULL || n->client == NULL) {
-		_LOG_(ERROR, "cannot find node with window id");
+	n = pick_split_node(d);
+	if (n == NULL) {
+		_LOG_(ERROR, "no node to split");
 		return -1;
-	}
-
-	if (IS_FLOATING(n->client) && !IS_ROOT(n)) {
-		_LOG_(INFO, "node under cursor is floating %d", n->client->window);
-		n = find_any_leaf(d->tree);
-		if (n == NULL) {
-			return 0;
-		}
 	}
 
 	if (IS_FULLSCREEN(n->client)) {
@@ -672,7 +688,11 @@ handle_subsequent_window(client_t *client, desktop_t *d)
 		return -1;
 	}
 
+	const bool split_floating = IS_FLOATING(n->client);
 	insert_node(n, new_node, d->layout);
+	/* a floating node's rectangle is not a tile, compute a real one */
+	if (split_floating)
+		arrange_tree(d->tree, d->layout);
 	d->n_count += 1;
 	update_net_wm_desktop(client->window, d->id);
 	/*curr_monitor->desk->node = new_node;*/

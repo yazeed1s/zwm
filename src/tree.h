@@ -56,6 +56,7 @@ bool client_exist(node_t *cn, xcb_window_t id);
 bool has_floating_window(node_t *root);
 int render_tree(node_t *current_node);
 int tile(node_t *node);
+rectangle_t window_rectangle(node_t *node);
 int _handle_fullscreen_window(xcb_window_t win);
 int hide_windows(node_t *tree);
 int show_windows(node_t *tree);
