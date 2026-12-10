@@ -48,6 +48,7 @@ focus_follow_spawn = false
 restore_last_focus = false
 smart_gaps = false
 smart_borders = false
+smart_single_window = false
 .fi
 .TP
 .B border_width
@@ -83,6 +84,10 @@ and stack).
 .B smart_borders
 When true, borders are removed in layouts that show one window at a time
 (monocle and stack). Floating windows keep theirs.
+.TP
+.B smart_single_window
+When true, smart_gaps and smart_borders also apply in any layout when there is
+only one tiled window on the desktop. Does nothing on its own.
 .SS Window rules
 Window rules match a window class and set the initial window state and desktop.
 Use
@@ -179,6 +184,9 @@ Switch the current desktop layout.
 .B func(traverse:up|down)
 Traverse windows in stack, monocle, or deck layouts.
 .TP
+.B func(toggle_decorations)
+Hide or show all gaps and borders, in any layout.
+.TP
 .B func(flip)
 Flip the focused window or partition orientation.
 .TP
@@ -206,6 +214,7 @@ bind = super + l -> func(resize:grow)
 bind = super + h -> func(resize:shrink)
 bind = super + i -> func(gap_handler:grow)
 bind = super + d -> func(gap_handler:shrink)
+bind = super + b -> func(toggle_decorations)
 bind = super + f -> func(fullscreen)
 bind = super + s -> func(swap)
 bind = super + up -> func(cycle_window:up)

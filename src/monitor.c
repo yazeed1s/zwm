@@ -1195,52 +1195,15 @@ calculate_monitor_area(const monitor_t *m)
 void
 apply_monitor_layout_changes(monitor_t *m)
 {
-	for (int d = 0; d < m->n_of_desktops; ++d) {
-		if (!m->desktops[d] || is_tree_empty(m->desktops[d]->tree))
-			continue;
-
-		layout_t l	  = m->desktops[d]->layout;
-		node_t	*tree = m->desktops[d]->tree;
-
-		if (l == DEFAULT || l == STACK || l == GRID || l == MONOCLE) {
-			tree->rectangle = calculate_monitor_area(m);
-
-			if (l == DEFAULT)
-				apply_default_layout(tree);
-			else if (l == STACK)
-				apply_stack_layout(tree);
-			else if (l == GRID)
-				apply_grid_layout(tree);
-			else if (l == MONOCLE)
-				apply_monocle_layout(tree, tree->rectangle);
-
-		} else if (l == MASTER) {
-			node_t *mn = find_master_node(tree);
-			if (!mn && !(mn = find_any_leaf(tree)))
-				return;
-
-			mn->is_master			  = true;
-			const double r			  = MASTER_RATIO;
-			rectangle_t	 u			  = get_usable_area(m);
-			uint16_t	 master_width = (uint16_t)(u.width * r);
-			uint16_t	 r_width	  = (uint16_t)(u.width * (1 - r));
-			rectangle_t	 r1			  = {
-				.x		= (int16_t)(u.x + conf.window_gap),
-				.y		= (int16_t)(u.y + conf.window_gap),
-				.width	= (uint16_t)(master_width - 2 * conf.window_gap),
-				.height = (uint16_t)(u.height - 2 * conf.window_gap),
-			};
-			rectangle_t r2 = {
-				.x		= (int16_t)(u.x + master_width),
-				.y		= (int16_t)(u.y + conf.window_gap),
-				.width	= (uint16_t)(r_width - conf.window_gap),
-				.height = (uint16_t)(u.height - 2 * conf.window_gap),
-			};
-			mn->rectangle	= r1;
-			tree->rectangle = r2;
-			apply_master_layout(tree);
-		}
+	/* layouts measure curr_monitor, point it at m while arranging */
+	monitor_t *saved = curr_monitor;
+	curr_monitor	 = m;
+	for (int i = 0; i < m->n_of_desktops; ++i) {
+		desktop_t *d = m->desktops[i];
+		if (d && !is_tree_empty(d->tree))
+			arrange_tree(d->tree, d->layout);
 	}
+	curr_monitor = saved;
 }
 
 void

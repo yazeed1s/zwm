@@ -54,7 +54,6 @@
 /* clang-format off */
 static node_t *find_tree_root(node_t *);
 static bool is_parent_null(const node_t *node);
-static rectangle_t _get_window_rectangle(node_t *node);
 int _handle_fullscreen_window(xcb_window_t win);
 static int _handle_window_nomap(node_t *node);
 /* clang-format on */
@@ -157,11 +156,24 @@ render_tree_nomap(node_t *node)
 	return render_tree_internal(node, false);
 }
 
-static rectangle_t
-_get_window_rectangle(node_t *node)
+/* where a managed window should be drawn right now.
+ * smart gaps/borders only change what is drawn. node->rectangle has to keep the
+ * layout geometry, since new windows split it */
+rectangle_t
+window_rectangle(node_t *node)
 {
-	if (IS_FLOATING(node->client)) {
+	if (IS_FLOATING(node->client))
 		return node->floating_rectangle;
+
+	if (IS_TILED(node->client) && (conf.smart_gaps || conf.smart_borders)) {
+		desktop_t *d	 = NULL;
+		node_t	  *n	 = NULL;
+		bool	   found = false;
+		find_window_in_desktops(&d, &n, node->client->window, &found);
+		if (found && shows_single_window(d)) {
+			monitor_t *m = get_monitor_from_desktop(d);
+			return single_window_rect(m ? m : curr_monitor);
+		}
 	}
 	return node->rectangle;
 }
@@ -190,12 +202,14 @@ _handle_fullscreen_window(xcb_window_t win)
 static int
 _handle_window_nomap(node_t *node)
 {
-	rectangle_t r = _get_window_rectangle(node);
+	rectangle_t r = window_rectangle(node);
 
 	if (apply_window_geometry(
 			node->client->window,
 			r,
-			IS_FULLSCREEN(node->client) ? 0 : conf.border_width) != 0) {
+			IS_FULLSCREEN(node->client)
+				? 0
+				: window_border_width(node->client->window)) != 0) {
 		_LOG_(ERROR, "error resizing/moving window %d", node->client->window);
 		return -1;
 	}
@@ -286,18 +300,7 @@ tile(node_t *node)
 		return -1;
 	}
 
-	const uint16_t width  = IS_FLOATING(node->client)
-								? node->floating_rectangle.width
-								: node->rectangle.width;
-	const uint16_t height = IS_FLOATING(node->client)
-								? node->floating_rectangle.height
-								: node->rectangle.height;
-	const int16_t  x = IS_FLOATING(node->client) ? node->floating_rectangle.x
-												 : node->rectangle.x;
-	const int16_t  y = IS_FLOATING(node->client) ? node->floating_rectangle.y
-												 : node->rectangle.y;
-
-	rectangle_t	   r = {.x = x, .y = y, .width = width, .height = height};
+	rectangle_t r = window_rectangle(node);
 	if (apply_window_geometry(
 			node->client->window,
 			r,
@@ -1272,6 +1275,10 @@ unlink_node(node_t *n, desktop_t *d)
 	if (d == NULL || n == NULL) {
 		return false;
 	}
+
+	/* n is leaving this desktop and may be freed, do not keep pointing at it */
+	if (d->logical_focus == n)
+		d->logical_focus = NULL;
 
 	/* If the node `n` is the root, the tree becomes NULL */
 	if (is_parent_null(n)) {

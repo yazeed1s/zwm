@@ -178,6 +178,7 @@ focus_follow_spawn = false
 restore_last_focus = false
 smart_gaps = false
 smart_borders = false
+smart_single_window = false
 ```
 
 ##### Available Variables:
@@ -192,6 +193,7 @@ smart_borders = false
 - **restore_last_focus**: If true, ZWM will restore the previously focused window when switching to a desktop, only if that desktop’s layout is not set to stack.
 - **smart_gaps**: If true, gaps are removed in layouts that show one window at a time (monocle and stack).
 - **smart_borders**: If true, borders are removed in layouts that show one window at a time (monocle and stack). Floating windows keep theirs.
+- **smart_single_window**: If true, smart_gaps and smart_borders also apply in any layout when there is only one tiled window on the desktop. Does nothing on its own.
 
 ### Layouts
 
@@ -281,6 +283,7 @@ rule = wm_class("firefox"), state(tiled), desktop(-1)
     - **reload_config**: Reloads the configuration file without restarting ZWM.
     - **shift_window**: Shift the floating window's position to the specified direction by 10px (up, down, left, right).
     - **gap_handler**: Increase or decrease window gaps (GROW, SHRINK).
+    - **toggle_decorations**: Hide or show all gaps and borders.
     - **change_state**: Set window state (FLOATING, TILED).
     - **grow_floating_window**: Grow floating window (horizontally or vertically).
     - **shrink_floating_window**: Shrink floating window (horizontally or vertically).
@@ -305,6 +308,7 @@ bind = super + l -> func(resize:grow)
 bind = super + h -> func(resize:shrink)
 bind = super + i -> func(gap_handler:grow)
 bind = super + d -> func(gap_handler:shrink)
+bind = super + b -> func(toggle_decorations)
 bind = super + f -> func(fullscreen)
 bind = super + s -> func(swap)
 bind = super + up -> func(cycle_window:up)

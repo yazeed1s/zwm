@@ -87,6 +87,7 @@ static const conf_mapper_t _cmapper_[] = {
     DEFINE_MAPPING("grow_floating_window",   grow_floating_window),
     DEFINE_MAPPING("shrink_floating_window", shrink_floating_window),
     DEFINE_MAPPING("gap_handler",    		 gap_handler),
+    DEFINE_MAPPING("toggle_decorations",	 toggle_decorations),
     DEFINE_MAPPING("change_state",  		 change_state),
     DEFINE_MAPPING("start_keyboard_drag",	 start_keyboard_drag_wrapper),
 };
@@ -1047,6 +1048,15 @@ parse_config_line(char *key, char *value, config_t *c, bool reload)
 			c->smart_borders = false;
 		} else {
 			_LOG_(ERROR, "invalid value for smart_borders: %s", value);
+			return -1;
+		}
+	} else if (strcmp(key, "smart_single_window") == 0) {
+		if (strcmp(value, "true") == 0) {
+			c->smart_single_window = true;
+		} else if (strcmp(value, "false") == 0) {
+			c->smart_single_window = false;
+		} else {
+			_LOG_(ERROR, "invalid value for smart_single_window: %s", value);
 			return -1;
 		}
 	} else if (strcmp(key, "rule") == 0) {
