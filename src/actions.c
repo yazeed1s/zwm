@@ -348,8 +348,8 @@ set_fullscreen(node_t *n, bool flag)
 		goto out;
 	}
 
-	r				 = n->rectangle;
 	n->client->state = TILED;
+	r				 = window_rectangle(n);
 	const uint16_t bw = window_border_width(n->client->window);
 	if (apply_window_geometry(n->client->window, r, bw) != 0) {
 		return -1;
@@ -418,6 +418,13 @@ change_colors(node_t *root)
 	return 0;
 }
 
+/* gap and border width to bring back when decorations are shown again */
+static struct {
+	bool	 hidden;
+	uint16_t gap;
+	uint16_t border;
+} decor = {0};
+
 int
 reload_config_wrapper(arg_t *arg)
 {
@@ -433,6 +440,7 @@ reload_config_wrapper(arg_t *arg)
 	bool	 prev_smart_borders		  = conf.smart_borders;
 	/* clear the config data structures */
 	memset(&conf, 0, sizeof(config_t));
+	decor.hidden = false;
 
 	ungrab_keys(wm->connection, wm->root_window);
 	is_kgrabbed = false;
@@ -452,6 +460,7 @@ reload_config_wrapper(arg_t *arg)
 		conf.restore_last_focus	  = RESTORE_LAST_FOCUS;
 		conf.smart_gaps			  = SMART_GAPS;
 		conf.smart_borders		  = SMART_BORDERS;
+		conf.smart_single_window  = SMART_SINGLE_WINDOW;
 		if (0 != grab_keys(wm->connection, wm->root_window)) {
 			_LOG_(ERROR, "cannot grab keys after reload");
 			return -1;
@@ -586,9 +595,45 @@ out:
 	return 0;
 }
 
+static int
+relayout_all(void)
+{
+	int ret = 0;
+	arrange_trees();
+	for (monitor_t *m = head_monitor; m; m = m->next) {
+		if (_render_view_(m->desk) != 0)
+			ret = -1;
+	}
+	_flush_view_(curr_monitor->desk);
+	return ret;
+}
+
+/* hide or show all gaps and borders, whatever the layout. everything reads them
+ * from conf, so zeroing them there is enough */
+int
+toggle_decorations(arg_t *arg)
+{
+	(void)arg;
+	if (decor.hidden) {
+		conf.window_gap	  = decor.gap;
+		conf.border_width = decor.border;
+	} else {
+		decor.gap		  = conf.window_gap;
+		decor.border	  = conf.border_width;
+		conf.window_gap	  = 0;
+		conf.border_width = 0;
+	}
+	decor.hidden = !decor.hidden;
+	return relayout_all();
+}
+
 int
 gap_handler(arg_t *arg)
 {
+	/* would be lost when decorations are shown again */
+	if (decor.hidden)
+		return 0;
+
 	const int pxl = 5;
 	if (arg->r == GROW) {
 		conf.window_gap += pxl;
@@ -597,15 +642,7 @@ gap_handler(arg_t *arg)
 			(conf.window_gap - pxl <= 0) ? 0 : conf.window_gap - pxl;
 	}
 
-	monitor_t *current_monitor = head_monitor;
-	while (current_monitor) {
-		apply_monitor_layout_changes(current_monitor);
-		current_monitor = current_monitor->next;
-	}
-	arrange_tree(curr_monitor->desk->tree, curr_monitor->desk->layout);
-	_render_view_(curr_monitor->desk);
-	_flush_view_(curr_monitor->desk);
-	return 0;
+	return relayout_all();
 }
 
 int

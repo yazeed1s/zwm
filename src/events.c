@@ -879,10 +879,8 @@ handle_configure_request(const xcb_event_t *event)
 		xcb_configure_window(wm->connection, win, mask, values);
 	} else {
 		/* reflect actual geometry (floating/fullscreen) in ConfigureNotify. */
-		rectangle_t r = node->rectangle;
-		if (node->client && IS_FLOATING(node->client)) {
-			r = node->floating_rectangle;
-		} else if (node->client && IS_FULLSCREEN(node->client)) {
+		rectangle_t r = node->client ? window_rectangle(node) : node->rectangle;
+		if (node->client && IS_FULLSCREEN(node->client)) {
 			monitor_t *m = get_monitor_by_window(node->client->window);
 			if (m) {
 				r = m->rectangle;

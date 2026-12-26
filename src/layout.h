@@ -31,7 +31,7 @@
 #include "type.h"
 
 /* clang-format off */
-bool is_single_window_layout(layout_t l);
+bool shows_single_window(const desktop_t *d);
 rectangle_t single_window_rect(monitor_t *m);
 void calculate_base_rect(rectangle_t *r, monitor_t *m);
 void arrange_tree(node_t *tree, layout_t l);

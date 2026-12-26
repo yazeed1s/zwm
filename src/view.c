@@ -34,8 +34,6 @@
 #include "desktop.h"
 #include "focus.h"
 #include "helper.h"
-#include "layout.h"
-#include "monitor.h"
 #include "queue.h"
 #include "stacking.h"
 #include "state.h"
@@ -83,18 +81,12 @@ _leaf_visibility_(desktop_t *d, node_t *leaf)
 	return LEAF_VISIBLE_TILED;
 }
 
-/* set the rectangle and border a leaf should be rendered with.
- * the border is set here because it depends on the layout, so it has to be
- * refreshed whenever a window changes layout, desktop or state */
+/* set the border a leaf should be rendered with.
+ * it is set here because it depends on the layout and the number of tiled windows,
+ * so it has to be refreshed whenever one of those changes */
 void
-_prepare_leaf_(desktop_t *d, node_t *leaf)
+_prepare_leaf_(node_t *leaf)
 {
-	if ((conf.smart_gaps || conf.smart_borders) && IS_TILED(leaf->client) &&
-		is_single_window_layout(d->layout)) {
-		monitor_t *m	= get_monitor_from_desktop(d);
-		leaf->rectangle = single_window_rect(m ? m : curr_monitor);
-	}
-
 	uint32_t bw = window_border_width(leaf->client->window);
 	configure_window(wm->connection,
 					 leaf->client->window,
@@ -148,7 +140,7 @@ _render_tree_view_(desktop_t *d)
 				rc = -1;
 				goto done;
 			}
-			_prepare_leaf_(d, cur);
+			_prepare_leaf_(cur);
 			if (tile(cur) != 0) {
 				rc = -1;
 				goto done;

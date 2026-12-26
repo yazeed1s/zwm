@@ -44,6 +44,7 @@ int flip_node_wrapper(arg_t *arg);
 int reload_config_wrapper(arg_t *arg);
 int dynamic_resize_wrapper(arg_t *arg);
 int gap_handler(arg_t *arg);
+int toggle_decorations(arg_t *arg);
 int traverse_stack_wrapper(arg_t *arg);
 int cycle_monitors(arg_t *arg);
 void move_mouse_to_monitor(monitor_t *m);

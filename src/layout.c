@@ -376,14 +376,28 @@ apply_default_layout(node_t *root)
 	}
 }
 
-/* layouts where only one tiled window can be seen at a time */
-bool
-is_single_window_layout(layout_t l)
+static int
+count_tiled(const node_t *n)
 {
-	return l == MONOCLE || l == STACK;
+	if (!n)
+		return 0;
+	if (n->client)
+		return IS_FLOATING(n->client) ? 0 : 1;
+	return count_tiled(n->first_child) + count_tiled(n->second_child);
 }
 
-/* area of the visible window in monocle/stack, honours smart gaps/borders */
+/* true if smart gaps/borders apply to the tiled windows of a desktop.
+ * monocle and stack only show one window at a time, other layouts count when
+ * smart_single_window is on and there is only one tiled window */
+bool
+shows_single_window(const desktop_t *d)
+{
+	if (d->layout == MONOCLE || d->layout == STACK)
+		return true;
+	return conf.smart_single_window && count_tiled(d->tree) == 1;
+}
+
+/* area of the only visible tiled window, honours smart gaps/borders */
 rectangle_t
 single_window_rect(monitor_t *m)
 {

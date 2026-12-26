@@ -65,6 +65,7 @@ _key__t _keys_[] = {
     DEFINE_KEY(SUPER,         _KEY(s),       swap_node_wrapper,         NULL),
     DEFINE_KEY(SUPER,         _KEY(i),       gap_handler,               &((arg_t){.r    = GROW})),
     DEFINE_KEY(SUPER,         _KEY(d),       gap_handler,               &((arg_t){.r    = SHRINK})),
+    DEFINE_KEY(SUPER,         _KEY(b),       toggle_decorations,        NULL),
     DEFINE_KEY(SUPER | SHIFT, _KEY(Left),    shift_floating_window,     &((arg_t){.d    = LEFT})),
     DEFINE_KEY(SUPER | SHIFT, _KEY(Right),   shift_floating_window,     &((arg_t){.d    = RIGHT})),
     DEFINE_KEY(SUPER | SHIFT, _KEY(Up),      shift_floating_window,     &((arg_t){.d    = UP})),

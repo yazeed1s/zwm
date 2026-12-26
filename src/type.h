@@ -91,6 +91,7 @@
 #define RESTORE_LAST_FOCUS	 false		   /* default restore last window */
 #define SMART_GAPS			 false		   /* default smart gaps */
 #define SMART_BORDERS		 false		   /* default smart borders */
+#define SMART_SINGLE_WINDOW	 false		   /* default smart single window */
 
 /* type aliases */
 typedef xcb_connection_t	  xcb_conn_t;
@@ -461,6 +462,7 @@ typedef struct {
 								desktops (if layout != STACK) */
 	bool	 smart_gaps;		   /* no gaps in monocle/stack */
 	bool	 smart_borders;		   /* no borders in monocle/stack */
+	bool	 smart_single_window;  /* apply both to a lone tiled window too */
 } config_t;
 
 /* drag state helps tracks active drag session */
